@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Dashboard - DropShop</title>
+    <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+    <div class="admin-container">
+        <!-- Sidebar -->
+        <aside class="admin-sidebar">
+            <h2>🛍️ DropShop Admin</h2>
+            <ul class="admin-nav">
+                <li><a href="dashboard.html" class="active">Dashboard</a></li>
+                <li><a href="products.html">Products</a></li>
+                <li><a href="orders.html">Orders</a></li>
+                <li><a href="customers.html">Customers</a></li>
+                <li><a href="../index.html">← Back to Store</a></li>
+            </ul>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="admin-content">
+            <h1>Dashboard</h1>
+
+            <!-- Stats Grid -->
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <div class="stat-value" id="totalProducts">0</div>
+                    <div class="stat-label">Total Products</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value" id="totalOrders">0</div>
+                    <div class="stat-label">Total Orders</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value" id="totalCustomers">0</div>
+                    <div class="stat-label">Total Customers</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value" id="totalRevenue">$0</div>
+                    <div class="stat-label">Total Revenue</div>
+                </div>
+            </div>
+
+            <!-- Recent Orders -->
+            <div class="table-container" style="margin-top: 2rem;">
+                <div style="padding: 1.5rem; border-bottom: 1px solid var(--border-color);">
+                    <h2>Recent Orders</h2>
+                </div>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Order ID</th>
+                            <th>Customer</th>
+                            <th>Date</th>
+                            <th>Total</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody id="recentOrders">
+                        <tr>
+                            <td colspan="5" style="text-align: center;">
+                                <div class="loading"></div>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </main>
+    </div>
+
+    <script src="../js/config.js"></script>
+    <script>
+        // Initialize dashboard
+        document.addEventListener('DOMContentLoaded', async () => {
+            await loadDashboardData();
+        });
+
+        // Load dashboard data
+        async function loadDashboardData() {
+            try {
+                // Load products
+                const products = await apiCall(API_ENDPOINTS.products);
+                document.getElementById('totalProducts').textContent = products.length;
+
+                // Load orders
+                const orders = await apiCall(API_ENDPOINTS.orders);
+                document.getElementById('totalOrders').textContent = orders.length;
+
+                // Load customers
+                const customers = await apiCall(API_ENDPOINTS.customers);
+                document.getElementById('totalCustomers').textContent = customers.length;
+
+                // Calculate revenue
+                const revenue = orders.reduce((sum, order) => sum + order.totalAmount, 0);
+                document.getElementById('totalRevenue').textContent = formatCurrency(revenue);
+
+                // Display recent orders
+                displayRecentOrders(orders.slice(0, 10));
+
+            } catch (error) {
+                console.error('Failed to load dashboard data:', error);
+                showNotification('Failed to load dashboard data', 'error');
+            }
+        }
+
+        // Display recent orders
+        function displayRecentOrders(orders) {
+            const tbody = document.getElementById('recentOrders');
+
+            if (orders.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="5" style="text-align: center;">No orders yet</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = orders.map(order => `
+                <tr>
+                    <td>#${order.id}</td>
+                    <td>${order.customerName}</td>
+                    <td>${new Date(order.orderDate).toLocaleDateString()}</td>
+                    <td>${formatCurrency(order.totalAmount)}</td>
+                    <td><span class="status-badge status-${order.status.toLowerCase()}">${order.status}</span></td>
+                </tr>
+            `).join('');
+        }
+    </script>
+</body>
+</html>

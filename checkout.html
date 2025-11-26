@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Checkout - DropShop</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <!-- Header -->
+    <header>
+        <nav class="container">
+            <a href="index.html" class="logo">🛍️ DropShop</a>
+            <ul class="nav-links">
+                <li><a href="index.html">Home</a></li>
+                <li><a href="orders.html">My Orders</a></li>
+                <li><a href="cart.html" class="cart-icon">🛒</a></li>
+            </ul>
+        </nav>
+    </header>
+
+    <!-- Checkout Section -->
+    <section class="cart-section">
+        <div class="container">
+            <h1>Checkout</h1>
+
+            <div style="display: grid; grid-template-columns: 2fr 1fr; gap: 2rem;">
+                <!-- Checkout Form -->
+                <div class="cart-items">
+                    <h2>Customer Information</h2>
+                    <form id="checkoutForm" onsubmit="handleCheckout(event)">
+                        <div class="form-group">
+                            <label for="firstName">First Name *</label>
+                            <input type="text" id="firstName" required>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="lastName">Last Name *</label>
+                            <input type="text" id="lastName" required>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="email">Email *</label>
+                            <input type="email" id="email" required>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="phone">Phone *</label>
+                            <input type="tel" id="phone" required>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="address">Shipping Address *</label>
+                            <textarea id="address" rows="3" required></textarea>
+                        </div>
+
+                        <button type="submit" class="btn btn-success" id="placeOrderBtn">
+                            Place Order
+                        </button>
+                    </form>
+                </div>
+
+                <!-- Order Summary -->
+                <div>
+                    <div class="cart-summary">
+                        <h3>Order Summary</h3>
+                        <div id="orderItems" style="margin-bottom: 1rem;"></div>
+                        <div class="summary-row">
+                            <span>Subtotal:</span>
+                            <span id="subtotal">$0.00</span>
+                        </div>
+                        <div class="summary-row">
+                            <span>Shipping:</span>
+                            <span>Free</span>
+                        </div>
+                        <div class="summary-row">
+                            <span>Tax (10%):</span>
+                            <span id="tax">$0.00</span>
+                        </div>
+                        <div class="summary-row total">
+                            <span>Total:</span>
+                            <span id="total">$0.00</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <script src="js/config.js"></script>
+    <script>
+        // Initialize page
+        document.addEventListener('DOMContentLoaded', () => {
+            const cart = Storage.getCart();
+            if (cart.length === 0) {
+                window.location.href = 'cart.html';
+                return;
+            }
+            displayOrderSummary();
+        });
+
+        // Display order summary
+        function displayOrderSummary() {
+            const cart = Storage.getCart();
+            const orderItems = document.getElementById('orderItems');
+
+            orderItems.innerHTML = cart.map(item => `
+                <div style="display: flex; justify-content: space-between; margin-bottom: 0.5rem; padding-bottom: 0.5rem; border-bottom: 1px solid var(--border-color);">
+                    <span>${item.name} x ${item.quantity}</span>
+                    <span>${formatCurrency(item.price * item.quantity)}</span>
+                </div>
+            `).join('');
+
+            const subtotal = cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
+            const tax = subtotal * 0.10;
+            const total = subtotal + tax;
+
+            document.getElementById('subtotal').textContent = formatCurrency(subtotal);
+            document.getElementById('tax').textContent = formatCurrency(tax);
+            document.getElementById('total').textContent = formatCurrency(total);
+        }
+
+        // Handle checkout
+        async function handleCheckout(event) {
+            event.preventDefault();
+
+            const btn = document.getElementById('placeOrderBtn');
+            btn.disabled = true;
+            btn.textContent = 'Processing...';
+
+            try {
+                // Step 1: Create or get customer
+                const customerData = {
+                    firstName: document.getElementById('firstName').value,
+                    lastName: document.getElementById('lastName').value,
+                    email: document.getElementById('email').value,
+                    phone: document.getElementById('phone').value,
+                    shippingAddress: document.getElementById('address').value
+                };
+
+                // Check if customer exists
+                let customer;
+                try {
+                    customer = await apiCall(`${API_ENDPOINTS.customers}/search?email=${encodeURIComponent(customerData.email)}`);
+                } catch (error) {
+                    // Customer doesn't exist, create new one
+                    customer = await apiCall(API_ENDPOINTS.customers, {
+                        method: 'POST',
+                        body: JSON.stringify(customerData)
+                    });
+                }
+
+                // Step 2: Create order
+                const cart = Storage.getCart();
+                const orderData = {
+                    customerId: customer.id,
+                    shippingAddress: customerData.shippingAddress,
+                    items: cart.map(item => ({
+                        productId: item.productId,
+                        quantity: item.quantity
+                    }))
+                };
+
+                const order = await apiCall(API_ENDPOINTS.orders, {
+                    method: 'POST',
+                    body: JSON.stringify(orderData)
+                });
+
+                // Step 3: Clear cart and redirect
+                Storage.clearCart();
+                Storage.setCustomer(customer);
+                
+                showNotification('Order placed successfully!', 'success');
+                
+                setTimeout(() => {
+                    window.location.href = `orders.html?orderId=${order.id}`;
+                }, 1500);
+
+            } catch (error) {
+                console.error('Checkout error:', error);
+                showNotification('Failed to place order: ' + error.message, 'error');
+                btn.disabled = false;
+                btn.textContent = 'Place Order';
+            }
+        }
+    </script>
+</body>
+</html>

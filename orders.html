@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>My Orders - DropShop</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <!-- Header -->
+    <header>
+        <nav class="container">
+            <a href="index.html" class="logo">🛍️ DropShop</a>
+            <ul class="nav-links">
+                <li><a href="index.html">Home</a></li>
+                <li><a href="orders.html">My Orders</a></li>
+                <li><a href="admin/dashboard.html">Admin</a></li>
+                <li>
+                    <a href="cart.html" class="cart-icon">
+                        🛒
+                        <span class="cart-count" id="cartCount">0</span>
+                    </a>
+                </li>
+            </ul>
+        </nav>
+    </header>
+
+    <!-- Orders Section -->
+    <section class="cart-section">
+        <div class="container">
+            <h1>My Orders</h1>
+
+            <div class="form-group" style="max-width: 400px;">
+                <label for="emailSearch">Enter your email to view orders:</label>
+                <div style="display: flex; gap: 1rem;">
+                    <input type="email" id="emailSearch" placeholder="your@email.com" style="flex: 1;">
+                    <button class="btn btn-primary" onclick="searchOrders()">Search</button>
+                </div>
+            </div>
+
+            <div id="ordersContainer" style="margin-top: 2rem;">
+                <p style="text-align: center; color: #6b7280;">Enter your email to view your orders</p>
+            </div>
+        </div>
+    </section>
+
+    <script src="js/config.js"></script>
+    <script>
+        // Initialize
+        document.addEventListener('DOMContentLoaded', () => {
+            updateCartCount();
+            
+            // Check for order ID in URL (from successful checkout)
+            const urlParams = new URLSearchParams(window.location.search);
+            const orderId = urlParams.get('orderId');
+            
+            if (orderId) {
+                const customer = Storage.getCustomer();
+                if (customer) {
+                    document.getElementById('emailSearch').value = customer.email;
+                    searchOrders();
+                }
+            }
+        });
+
+        // Update cart count
+        function updateCartCount() {
+            const cart = Storage.getCart();
+            const count = cart.reduce((sum, item) => sum + item.quantity, 0);
+            document.getElementById('cartCount').textContent = count;
+        }
+
+        // Search orders
+        async function searchOrders() {
+            const email = document.getElementById('emailSearch').value.trim();
+            if (!email) {
+                showNotification('Please enter your email', 'error');
+                return;
+            }
+
+            const container = document.getElementById('ordersContainer');
+            container.innerHTML = '<div class="loading-container"><div class="loading"></div></div>';
+
+            try {
+                // Get customer by email
+                const customer = await apiCall(`${API_ENDPOINTS.customers}/search?email=${encodeURIComponent(email)}`);
+                
+                // Get customer orders
+                const orders = await apiCall(`${API_ENDPOINTS.orders}/customer/${customer.id}`);
+
+                if (orders.length === 0) {
+                    container.innerHTML = '<p style="text-align: center;">No orders found.</p>';
+                    return;
+                }
+
+                displayOrders(orders);
+
+            } catch (error) {
+                console.error('Error fetching orders:', error);
+                container.innerHTML = '<p style="text-align: center; color: red;">No customer found with this email.</p>';
+            }
+        }
+
+        // Display orders
+        function displayOrders(orders) {
+            const container = document.getElementById('ordersContainer');
+            
+            container.innerHTML = orders.map(order => `
+                <div class="cart-items" style="margin-bottom: 2rem;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+                        <div>
+                            <h3>Order #${order.id}</h3>
+                            <p style="color: #6b7280; margin-top: 0.25rem;">
+                                ${formatDate(order.orderDate)}
+                            </p>
+                        </div>
+                        <span class="status-badge status-${order.status.toLowerCase()}">
+                            ${order.status}
+                        </span>
+                    </div>
+
+                    <div style="border-top: 1px solid var(--border-color); padding-top: 1rem;">
+                        ${order.items.map(item => `
+                            <div style="display: flex; justify-content: space-between; padding: 0.75rem 0; border-bottom: 1px solid var(--border-color);">
+                                <div>
+                                    <strong>${item.productName}</strong>
+                                    <p style="color: #6b7280; font-size: 0.875rem;">Quantity: ${item.quantity}</p>
+                                </div>
+                                <div style="text-align: right;">
+                                    <div style="font-weight: 600;">${formatCurrency(item.subtotal)}</div>
+                                    <div style="color: #6b7280; font-size: 0.875rem;">${formatCurrency(item.unitPrice)} each</div>
+                                </div>
+                            </div>
+                        `).join('')}
+                    </div>
+
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 1rem; padding-top: 1rem; border-top: 2px solid var(--border-color);">
+                        <strong>Total Amount:</strong>
+                        <strong style="font-size: 1.5rem; color: var(--primary-color);">${formatCurrency(order.totalAmount)}</strong>
+                    </div>
+                </div>
+            `).join('');
+        }
+    </script>
+</body>
+</html>

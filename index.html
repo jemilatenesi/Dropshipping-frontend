@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DropShop - Your Dropshipping Store</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <!-- Header -->
+    <header>
+        <nav class="container">
+            <a href="index.html" class="logo">🛍️ DropShop</a>
+            <ul class="nav-links">
+                <li><a href="index.html">Home</a></li>
+                <li><a href="orders.html">My Orders</a></li>
+                <li><a href="admin/dashboard.html">Admin</a></li>
+                <li>
+                    <a href="cart.html" class="cart-icon">
+                        🛒
+                        <span class="cart-count" id="cartCount">0</span>
+                    </a>
+                </li>
+            </ul>
+        </nav>
+    </header>
+
+    <!-- Hero Section -->
+    <section class="hero">
+        <div class="container">
+            <h1>Welcome to DropShop</h1>
+            <p>Discover amazing products at unbeatable prices</p>
+            <a href="#products" class="btn btn-primary">Shop Now</a>
+        </div>
+    </section>
+
+    <!-- Products Section -->
+    <section class="products-section" id="products">
+        <div class="container">
+            <div class="section-header">
+                <h2>Featured Products</h2>
+            </div>
+
+            <!-- Filters -->
+            <div class="filters">
+                <select id="categoryFilter">
+                    <option value="">All Categories</option>
+                </select>
+                <input type="number" id="minPrice" placeholder="Min Price" step="0.01">
+                <input type="number" id="maxPrice" placeholder="Max Price" step="0.01">
+                <button class="btn btn-secondary btn-sm" onclick="applyFilters()">Apply Filters</button>
+                <button class="btn btn-secondary btn-sm" onclick="clearFilters()">Clear</button>
+            </div>
+
+            <!-- Products Grid -->
+            <div class="products-grid" id="productsGrid">
+                <div class="loading-container">
+                    <div class="loading"></div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <script src="js/config.js"></script>
+    <script>
+        let allProducts = [];
+        let categories = [];
+
+        // Initialize page
+        document.addEventListener('DOMContentLoaded', async () => {
+            updateCartCount();
+            await loadProducts();
+            await loadCategories();
+        });
+
+        // Load products
+        async function loadProducts() {
+            try {
+                allProducts = await apiCall(API_ENDPOINTS.products);
+                displayProducts(allProducts);
+            } catch (error) {
+                document.getElementById('productsGrid').innerHTML = 
+                    `<p style="text-align: center; color: red;">Failed to load products. Please make sure the API is running.</p>`;
+            }
+        }
+
+        // Load categories
+        async function loadCategories() {
+            try {
+                categories = await apiCall(`${API_ENDPOINTS.products}/categories`);
+                const categoryFilter = document.getElementById('categoryFilter');
+                categories.forEach(category => {
+                    const option = document.createElement('option');
+                    option.value = category;
+                    option.textContent = category;
+                    categoryFilter.appendChild(option);
+                });
+            } catch (error) {
+                console.error('Failed to load categories:', error);
+            }
+        }
+
+        // Display products
+        function displayProducts(products) {
+            const grid = document.getElementById('productsGrid');
+            
+            if (products.length === 0) {
+                grid.innerHTML = '<p style="text-align: center;">No products found.</p>';
+                return;
+            }
+
+            grid.innerHTML = products.map(product => `
+                <div class="product-card">
+                    <img src="${product.imageUrl}" alt="${product.name}" class="product-image">
+                    <div class="product-info">
+                        <h3 class="product-name">${product.name}</h3>
+                        <p class="product-description">${product.description}</p>
+                        <div class="product-price">${formatCurrency(product.price)}</div>
+                        <div class="product-meta">
+                            <span>By ${product.supplierName}</span>
+                            <span class="stock-badge ${product.stockQuantity > 20 ? 'in-stock' : 'low-stock'}">
+                                ${product.stockQuantity} in stock
+                            </span>
+                        </div>
+                        <button class="btn btn-primary" onclick="addToCart(${product.id})" 
+                                ${product.stockQuantity === 0 ? 'disabled' : ''}>
+                            ${product.stockQuantity === 0 ? 'Out of Stock' : 'Add to Cart'}
+                        </button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        // Add to cart
+        function addToCart(productId) {
+            const product = allProducts.find(p => p.id === productId);
+            if (!product) return;
+
+            const cart = Storage.getCart();
+            const existingItem = cart.find(item => item.productId === productId);
+
+            if (existingItem) {
+                if (existingItem.quantity < product.stockQuantity) {
+                    existingItem.quantity++;
+                    showNotification('Cart updated!', 'success');
+                } else {
+                    showNotification('Cannot add more. Stock limit reached.', 'error');
+                    return;
+                }
+            } else {
+                cart.push({
+                    productId: product.id,
+                    name: product.name,
+                    price: product.price,
+                    imageUrl: product.imageUrl,
+                    quantity: 1,
+                    maxStock: product.stockQuantity
+                });
+                showNotification('Product added to cart!', 'success');
+            }
+
+            Storage.setCart(cart);
+            updateCartCount();
+        }
+
+        // Update cart count
+        function updateCartCount() {
+            const cart = Storage.getCart();
+            const count = cart.reduce((sum, item) => sum + item.quantity, 0);
+            document.getElementById('cartCount').textContent = count;
+        }
+
+        // Apply filters
+        function applyFilters() {
+            const category = document.getElementById('categoryFilter').value;
+            const minPrice = parseFloat(document.getElementById('minPrice').value) || 0;
+            const maxPrice = parseFloat(document.getElementById('maxPrice').value) || Infinity;
+
+            let filtered = allProducts.filter(product => {
+                const matchCategory = !category || product.category === category;
+                const matchPrice = product.price >= minPrice && product.price <= maxPrice;
+                return matchCategory && matchPrice;
+            });
+
+            displayProducts(filtered);
+        }
+
+        // Clear filters
+        function clearFilters() {
+            document.getElementById('categoryFilter').value = '';
+            document.getElementById('minPrice').value = '';
+            document.getElementById('maxPrice').value = '';
+            displayProducts(allProducts);
+        }
+    </script>
+</body>
+</html>

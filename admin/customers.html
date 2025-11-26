@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Customer Management - DropShop Admin</title>
+    <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+    <div class="admin-container">
+        <!-- Sidebar -->
+        <aside class="admin-sidebar">
+            <h2>🛍️ DropShop Admin</h2>
+            <ul class="admin-nav">
+                <li><a href="dashboard.html">Dashboard</a></li>
+                <li><a href="products.html">Products</a></li>
+                <li><a href="orders.html">Orders</a></li>
+                <li><a href="customers.html" class="active">Customers</a></li>
+                <li><a href="../index.html">← Back to Store</a></li>
+            </ul>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="admin-content">
+            <h1>Customers</h1>
+
+            <!-- Customers Table -->
+            <div class="table-container">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Name</th>
+                            <th>Email</th>
+                            <th>Phone</th>
+                            <th>Orders</th>
+                            <th>Registered</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="customersTable">
+                        <tr>
+                            <td colspan="7" style="text-align: center;">
+                                <div class="loading"></div>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </main>
+    </div>
+
+    <!-- Customer Details Modal -->
+    <div id="customerModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2>Customer Details</h2>
+                <button class="modal-close" onclick="closeCustomerModal()">&times;</button>
+            </div>
+            <div id="customerDetails"></div>
+        </div>
+    </div>
+
+    <script src="../js/config.js"></script>
+    <script>
+        let customers = [];
+        let orders = [];
+
+        // Initialize
+        document.addEventListener('DOMContentLoaded', async () => {
+            await loadData();
+        });
+
+        // Load data
+        async function loadData() {
+            try {
+                customers = await apiCall(API_ENDPOINTS.customers);
+                orders = await apiCall(API_ENDPOINTS.orders);
+                displayCustomers();
+            } catch (error) {
+                console.error('Failed to load data:', error);
+                document.getElementById('customersTable').innerHTML = 
+                    '<tr><td colspan="7" style="text-align: center; color: red;">Failed to load customers</td></tr>';
+            }
+        }
+
+        // Display customers
+        function displayCustomers() {
+            const tbody = document.getElementById('customersTable');
+
+            if (customers.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="7" style="text-align: center;">No customers found</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = customers.map(customer => {
+                const customerOrders = orders.filter(o => o.customerName === `${customer.firstName} ${customer.lastName}`);
+                const totalSpent = customerOrders.reduce((sum, o) => sum + o.totalAmount, 0);
+
+                return `
+                    <tr>
+                        <td>${customer.id}</td>
+                        <td><strong>${customer.firstName} ${customer.lastName}</strong></td>
+                        <td>${customer.email}</td>
+                        <td>${customer.phone}</td>
+                        <td>
+                            <span style="font-weight: 600;">${customerOrders.length}</span>
+                            <small style="color: #6b7280; display: block;">${formatCurrency(totalSpent)} spent</small>
+                        </td>
+                        <td>${new Date(customer.registeredAt).toLocaleDateString()}</td>
+                        <td>
+                            <button class="btn btn-secondary btn-sm" onclick="viewCustomer(${customer.id})">View</button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        // View customer details
+        async function viewCustomer(customerId) {
+            const customer = customers.find(c => c.id === customerId);
+            if (!customer) return;
+
+            try {
+                const customerOrders = await apiCall(`${API_ENDPOINTS.orders}/customer/${customerId}`);
+                const totalSpent = customerOrders.reduce((sum, o) => sum + o.totalAmount, 0);
+
+                const detailsHtml = `
+                    <div style="margin-bottom: 1.5rem;">
+                        <h3>${customer.firstName} ${customer.lastName}</h3>
+                        <p><strong>Email:</strong> ${customer.email}</p>
+                        <p><strong>Phone:</strong> ${customer.phone}</p>
+                        <p><strong>Address:</strong> ${customer.shippingAddress}</p>
+                        <p><strong>Registered:</strong> ${formatDate(customer.registeredAt)}</p>
+                    </div>
+
+                    <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 1rem; margin-bottom: 1.5rem;">
+                        <div class="stat-card">
+                            <div class="stat-value">${customerOrders.length}</div>
+                            <div class="stat-label">Total Orders</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-value">${formatCurrency(totalSpent)}</div>
+                            <div class="stat-label">Total Spent</div>
+                        </div>
+                    </div>
+
+                    <h4>Order History</h4>
+                    ${customerOrders.length === 0 ? 
+                        '<p style="text-align: center; color: #6b7280;">No orders yet</p>' :
+                        `<div style="border: 1px solid var(--border-color); border-radius: 0.5rem; overflow: hidden;">
+                            ${customerOrders.map(order => `
+                                <div style="padding: 1rem; border-bottom: 1px solid var(--border-color);">
+                                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                                        <div>
+                                            <strong>Order #${order.id}</strong>
+                                            <p style="color: #6b7280; font-size: 0.875rem; margin-top: 0.25rem;">
+                                                ${new Date(order.orderDate).toLocaleDateString()}
+                                            </p>
+                                        </div>
+                                        <div style="text-align: right;">
+                                            <div style="font-weight: 600; font-size: 1.125rem;">${formatCurrency(order.totalAmount)}</div>
+                                            <span class="status-badge status-${order.status.toLowerCase()}">${order.status}</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            `).join('')}
+                        </div>`
+                    }
+                `;
+
+                document.getElementById('customerDetails').innerHTML = detailsHtml;
+                document.getElementById('customerModal').classList.add('active');
+
+            } catch (error) {
+                showNotification('Failed to load customer details: ' + error.message, 'error');
+            }
+        }
+
+        // Close customer modal
+        function closeCustomerModal() {
+            document.getElementById('customerModal').classList.remove('active');
+        }
+    </script>
+</body>
+</html>

@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Shopping Cart - DropShop</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <!-- Header -->
+    <header>
+        <nav class="container">
+            <a href="index.html" class="logo">🛍️ DropShop</a>
+            <ul class="nav-links">
+                <li><a href="index.html">Home</a></li>
+                <li><a href="orders.html">My Orders</a></li>
+                <li><a href="admin/dashboard.html">Admin</a></li>
+                <li>
+                    <a href="cart.html" class="cart-icon">
+                        🛒
+                        <span class="cart-count" id="cartCount">0</span>
+                    </a>
+                </li>
+            </ul>
+        </nav>
+    </header>
+
+    <!-- Cart Section -->
+    <section class="cart-section">
+        <div class="container">
+            <h1>Shopping Cart</h1>
+            
+            <div id="emptyCart" style="display: none; text-align: center; padding: 3rem;">
+                <h2>Your cart is empty</h2>
+                <p>Start shopping to add items to your cart.</p>
+                <a href="index.html" class="btn btn-primary">Continue Shopping</a>
+            </div>
+
+            <div id="cartContent" style="display: grid; grid-template-columns: 2fr 1fr; gap: 2rem;">
+                <!-- Cart Items -->
+                <div class="cart-items">
+                    <h2>Cart Items</h2>
+                    <div id="cartItemsContainer"></div>
+                </div>
+
+                <!-- Cart Summary -->
+                <div>
+                    <div class="cart-summary">
+                        <h3>Order Summary</h3>
+                        <div class="summary-row">
+                            <span>Subtotal:</span>
+                            <span id="subtotal">$0.00</span>
+                        </div>
+                        <div class="summary-row">
+                            <span>Shipping:</span>
+                            <span>Free</span>
+                        </div>
+                        <div class="summary-row">
+                            <span>Tax (10%):</span>
+                            <span id="tax">$0.00</span>
+                        </div>
+                        <div class="summary-row total">
+                            <span>Total:</span>
+                            <span id="total">$0.00</span>
+                        </div>
+                        <button class="btn btn-primary" style="width: 100%; margin-top: 1rem;" onclick="proceedToCheckout()">
+                            Proceed to Checkout
+                        </button>
+                        <a href="index.html" class="btn btn-secondary" style="width: 100%; margin-top: 0.5rem; text-align: center;">
+                            Continue Shopping
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <script src="js/config.js"></script>
+    <script>
+        // Initialize page
+        document.addEventListener('DOMContentLoaded', () => {
+            updateCartCount();
+            displayCart();
+        });
+
+        // Display cart
+        function displayCart() {
+            const cart = Storage.getCart();
+            const emptyCart = document.getElementById('emptyCart');
+            const cartContent = document.getElementById('cartContent');
+            const container = document.getElementById('cartItemsContainer');
+
+            if (cart.length === 0) {
+                emptyCart.style.display = 'block';
+                cartContent.style.display = 'none';
+                return;
+            }
+
+            emptyCart.style.display = 'none';
+            cartContent.style.display = 'grid';
+
+            container.innerHTML = cart.map(item => `
+                <div class="cart-item">
+                    <img src="${item.imageUrl}" alt="${item.name}" class="cart-item-image">
+                    <div class="cart-item-details">
+                        <h3 class="cart-item-name">${item.name}</h3>
+                        <p class="cart-item-price">${formatCurrency(item.price)}</p>
+                        <div class="quantity-controls">
+                            <button class="quantity-btn" onclick="updateQuantity(${item.productId}, -1)">-</button>
+                            <span style="font-weight: 600;">${item.quantity}</span>
+                            <button class="quantity-btn" onclick="updateQuantity(${item.productId}, 1)">+</button>
+                            <button class="btn btn-danger btn-sm" onclick="removeFromCart(${item.productId})">Remove</button>
+                        </div>
+                    </div>
+                    <div style="font-weight: bold; font-size: 1.25rem;">
+                        ${formatCurrency(item.price * item.quantity)}
+                    </div>
+                </div>
+            `).join('');
+
+            updateSummary();
+        }
+
+        // Update quantity
+        function updateQuantity(productId, change) {
+            const cart = Storage.getCart();
+            const item = cart.find(i => i.productId === productId);
+
+            if (item) {
+                const newQuantity = item.quantity + change;
+                
+                if (newQuantity <= 0) {
+                    removeFromCart(productId);
+                    return;
+                }
+
+                if (newQuantity > item.maxStock) {
+                    showNotification('Cannot exceed available stock', 'error');
+                    return;
+                }
+
+                item.quantity = newQuantity;
+                Storage.setCart(cart);
+                displayCart();
+                updateCartCount();
+            }
+        }
+
+        // Remove from cart
+        function removeFromCart(productId) {
+            const cart = Storage.getCart();
+            const filtered = cart.filter(item => item.productId !== productId);
+            Storage.setCart(filtered);
+            displayCart();
+            updateCartCount();
+            showNotification('Item removed from cart', 'success');
+        }
+
+        // Update summary
+        function updateSummary() {
+            const cart = Storage.getCart();
+            const subtotal = cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
+            const tax = subtotal * 0.10;
+            const total = subtotal + tax;
+
+            document.getElementById('subtotal').textContent = formatCurrency(subtotal);
+            document.getElementById('tax').textContent = formatCurrency(tax);
+            document.getElementById('total').textContent = formatCurrency(total);
+        }
+
+        // Update cart count
+        function updateCartCount() {
+            const cart = Storage.getCart();
+            const count = cart.reduce((sum, item) => sum + item.quantity, 0);
+            document.getElementById('cartCount').textContent = count;
+        }
+
+        // Proceed to checkout
+        function proceedToCheckout() {
+            const cart = Storage.getCart();
+            if (cart.length === 0) {
+                showNotification('Your cart is empty', 'error');
+                return;
+            }
+            window.location.href = 'checkout.html';
+        }
+    </script>
+</body>
+</html>
